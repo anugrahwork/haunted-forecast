@@ -323,7 +323,7 @@ export default function App() {
               <ForecastDisplay haunted={mapped} place={city} weather={weather} />
               <WeatherMetrics weather={weather} />
               <div className="flex justify-center pt-2">
-                <ShareButton city={city.name} />
+                <ShareButton place={placeLabel(city)} />
               </div>
             </div>
           )}
