@@ -428,6 +428,7 @@ export default function CanvasBackground({ effect = 'stars', ghostCount = 4, int
 
     // ---- main loop ----
     function frame(now) {
+      rafId = 0;
       if (!running) return;
 
       let dt = (now - lastTime) / 1000;
@@ -450,13 +451,28 @@ export default function CanvasBackground({ effect = 'stars', ghostCount = 4, int
     };
     window.addEventListener('resize', onResize);
 
-    lastTime = performance.now();
-    if (!reducedMotion) rafId = requestAnimationFrame(frame);
+    // Pause the loop while the page is hidden (background tab, minimised
+    // window) and pick it up again when it is visible. Reduced motion has no
+    // loop, so its still frame is left alone.
+    function startLoop() {
+      if (!running || reducedMotion || document.hidden || rafId) return;
+      lastTime = performance.now();
+      rafId = requestAnimationFrame(frame);
+    }
+    function pauseLoop() {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
+    const onVisibilityChange = () => (document.hidden ? pauseLoop() : startLoop());
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    startLoop();
 
     return () => {
       stop();
       clearTimeout(resizeTimer);
       window.removeEventListener('resize', onResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       try {
         ctx.clearRect(0, 0, width, height);
       } catch (e) {
