@@ -3,6 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Only this site's own files may load; data goes to Open-Meteo only.
+         vite.config.js removes this tag from the dev server (Vite's dev
+         client needs inline scripts and styles); builds keep it. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self' https://api.open-meteo.com https://geocoding-api.open-meteo.com; base-uri 'self'; form-action 'self'"
+    />
     <meta
       name="description"
       content="Haunted Forecast — a spooky static weather app powered by Open-Meteo. Summon the weather for any city."
