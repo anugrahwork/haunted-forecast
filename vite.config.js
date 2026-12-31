@@ -74,4 +74,9 @@ function stripCspInDev() {
 export default defineConfig({
   plugins: [react(), serviceWorkerPrecache(), stripCspInDev()],
   base: '/haunted-forecast/',
+  build: {
+    // Vite 7 raised its default to Chrome/Edge 107, Firefox 104, Safari 16.
+    // Keep the browsers the site supported before the upgrade.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+  },
 });
