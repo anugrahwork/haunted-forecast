@@ -19,7 +19,8 @@ import {
 } from './services/openMeteo';
 import { mapWeatherCode } from './services/weatherMapper';
 
-const DEFAULT_CITY = 'Salem';
+// The witch-trials Salem. Plain "Salem" resolves to Salem, Tamil Nadu, India.
+const DEFAULT_CITY = 'Salem, Massachusetts, United States';
 
 // ?city= from the address bar, cleaned and capped like typed input.
 function readUrlCity() {
@@ -226,7 +227,7 @@ export default function App() {
   }, []);
 
   // On load, and on every Back/Forward, show the city named in ?city=
-  // (Salem when there is none).
+  // (Salem, Massachusetts when there is none).
   useEffect(() => {
     const showUrlCity = () => runSearch(readUrlCity() || DEFAULT_CITY, 'replace');
     showUrlCity();
