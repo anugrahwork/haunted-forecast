@@ -49,3 +49,12 @@ body {
 .animate-float {
   animation: float 2.5s ease-in-out infinite;
 }
+
+/* Respect the OS "reduce motion" setting: no floating ghost, no pulsing text.
+   The canvas switches to a single still frame in CanvasBackground.jsx. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-float,
+  .animate-pulse {
+    animation: none;
+  }
+}

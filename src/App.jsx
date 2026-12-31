@@ -121,6 +121,10 @@ function formatAge(ms) {
   return `${hours} hour${hours === 1 ? '' : 's'} ago`;
 }
 
+// Focus ring shared by the app's buttons and links.
+const FOCUS_RING =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-spectral focus-visible:ring-offset-2 focus-visible:ring-offset-void';
+
 // Short reasons used in the cached-data banner.
 const FALLBACK_REASONS = {
   [ErrorType.NETWORK]: 'the connection to the beyond was severed',
@@ -156,6 +160,7 @@ export default function App() {
   // so a slow earlier search can never overwrite a newer result.
   const requestIdRef = useRef(0);
   const lastRequestRef = useRef(null);
+  const inputRef = useRef(null);
 
   // Text and effects come from the same weather data, so they always agree.
   const mapped = useMemo(
@@ -233,10 +238,28 @@ export default function App() {
 
   const handleRetry = () => {
     const last = lastRequestRef.current;
-    if (last) runSearch(last.query, last.historyMode);
+    if (!last) return;
+    // The Retry button disappears while loading; keep keyboard focus in a
+    // stable place instead of losing it to the page.
+    inputRef.current?.focus();
+    runSearch(last.query, last.historyMode);
   };
 
   const isLoading = status === 'loading';
+
+  // One polite message for screen readers. Errors are announced by the
+  // role="alert" block instead, so they are not repeated here.
+  let announcement = '';
+  if (status === 'loading') {
+    announcement = `Summoning spirits for ${lastQuery}...`;
+  } else if (status === 'success' && city && mapped) {
+    const temp = Number.isFinite(weather?.temperature)
+      ? `${Math.round(weather.temperature)} degrees Celsius`
+      : 'temperature unavailable';
+    announcement = `Forecast for ${placeLabel(city)}: ${mapped.title}, ${temp}.`;
+  } else if (status === 'cached' && city) {
+    announcement = `Could not summon ${lastQuery}. Showing cached forecast for ${placeLabel(city)} from ${formatAge(now - cachedAt)}.`;
+  }
 
   return (
     <div className="relative min-h-screen bg-void text-bone font-body overflow-x-hidden">
@@ -257,13 +280,20 @@ export default function App() {
           </p>
         </header>
 
+        {/* Status for screen readers. Kept outside <main> so aria-busy
+            there cannot hold back the announcements. */}
+        <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">
+          {announcement}
+        </div>
+
         {/* Main column */}
-        <main className="flex-1 w-full max-w-2xl mx-auto px-4 pb-12">
+        <main className="flex-1 w-full max-w-2xl mx-auto px-4 pb-12" aria-busy={isLoading}>
           <CitySearch
             value={inputValue}
             onChange={setInputValue}
             onSearch={handleSearch}
             loading={isLoading}
+            inputRef={inputRef}
           />
 
           {status === 'cached' && city && (
@@ -279,7 +309,7 @@ export default function App() {
                 type="button"
                 onClick={handleRetry}
                 aria-label={`Retry the summoning for ${lastQuery}`}
-                className="mt-3 px-4 py-1.5 rounded-md border border-ember/60 text-ember bg-ember/10 hover:bg-ember/15 transition-colors font-medium tracking-wide"
+                className={`mt-3 px-4 py-1.5 rounded-md border border-ember/60 text-ember bg-ember/10 hover:bg-ember/15 transition-colors font-medium tracking-wide ${FOCUS_RING}`}
               >
                 Retry the summoning
               </button>
@@ -298,20 +328,22 @@ export default function App() {
           )}
 
           {status === 'error' && (
-            <div className="mt-12 text-center">
-              <div className="mb-4 flex justify-center text-ember" aria-hidden="true">
-                <Skull size={48} />
+            <div className="mt-12 text-center break-words">
+              <div role="alert">
+                <div className="mb-4 flex justify-center text-ember" aria-hidden="true">
+                  <Skull size={48} />
+                </div>
+                <p className="text-ember text-lg font-semibold">
+                  The void rejected your request.
+                </p>
+                <p className="text-tomb mt-2">
+                  {ERROR_MESSAGES[errorType] ?? ERROR_MESSAGES[ErrorType.SERVICE]}
+                </p>
               </div>
-              <p className="text-ember text-lg font-semibold">
-                The void rejected your request.
-              </p>
-              <p className="text-tomb mt-2">
-                {ERROR_MESSAGES[errorType] ?? ERROR_MESSAGES[ErrorType.SERVICE]}
-              </p>
               <button
                 type="button"
                 onClick={handleRetry}
-                className="mt-6 px-6 py-2 rounded-md border border-ember/60 text-ember bg-ember/10 hover:bg-ember/20 transition-colors font-medium tracking-wide"
+                className={`mt-6 px-6 py-2 rounded-md border border-ember/60 text-ember bg-ember/10 hover:bg-ember/15 transition-colors font-medium tracking-wide ${FOCUS_RING}`}
               >
                 Retry the summoning
               </button>
@@ -330,13 +362,13 @@ export default function App() {
         </main>
 
         {/* Footer */}
-        <footer className="py-6 text-center text-xs text-tomb/70 px-4">
+        <footer className="py-6 text-center text-xs text-tomb px-4">
           Weather data conjured via{' '}
           <a
             href="https://open-meteo.com/"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-spectral/80 hover:text-spectral underline decoration-dotted"
+            className={`inline-block py-1 rounded-sm text-spectral/80 hover:text-spectral underline decoration-dotted ${FOCUS_RING}`}
           >
             Open-Meteo
           </a>

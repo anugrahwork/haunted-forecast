@@ -1,7 +1,28 @@
 // src/components/CanvasBackground.jsx
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const DPR_CAP = 2;
+const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
+
+// Tracks the OS "reduce motion" setting, including changes while open.
+function usePrefersReducedMotion() {
+  const [reduced, setReduced] = useState(
+    () => typeof window !== 'undefined' && !!window.matchMedia?.(REDUCED_MOTION).matches
+  );
+  useEffect(() => {
+    const query = window.matchMedia?.(REDUCED_MOTION);
+    if (!query) return undefined;
+    const onChange = () => setReduced(query.matches);
+    onChange();
+    if (query.addEventListener) {
+      query.addEventListener('change', onChange);
+      return () => query.removeEventListener('change', onChange);
+    }
+    query.addListener(onChange); // older Safari
+    return () => query.removeListener(onChange);
+  }, []);
+  return reduced;
+}
 
 function rand(min, max) {
   return min + Math.random() * (max - min);
@@ -9,6 +30,7 @@ function rand(min, max) {
 
 export default function CanvasBackground({ effect = 'stars', ghostCount = 4, intensity = 0.5 }) {
   const canvasRef = useRef(null);
+  const reducedMotion = usePrefersReducedMotion();
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -44,6 +66,8 @@ export default function CanvasBackground({ effect = 'stars', ghostCount = 4, int
       canvas.style.height = height + 'px';
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       rebuildParticles();
+      // With reduced motion there is no loop, so redraw the still frame.
+      if (reducedMotion) drawStill();
     }
 
     // ---- particle factory ----
@@ -342,16 +366,8 @@ export default function CanvasBackground({ effect = 'stars', ghostCount = 4, int
       ctx.fillRect(0, 0, width, height);
     }
 
-    // ---- main loop ----
-    function frame(now) {
-      if (!running) return;
-      rafId = requestAnimationFrame(frame);
-
-      let dt = (now - lastTime) / 1000;
-      lastTime = now;
-      if (dt > 0.1) dt = 0.1; // clamp for tab-switch spikes
-      if (dt < 0) dt = 0;
-
+    // ---- one frame of the current effect ----
+    function drawScene(now, dt) {
       ctx.clearRect(0, 0, width, height);
 
       switch (effect) {
@@ -375,7 +391,8 @@ export default function CanvasBackground({ effect = 'stars', ghostCount = 4, int
           break;
         case 'storm':
           drawRain(dt);
-          drawStormFlash(now, dt);
+          // No lightning flashes when the user asked for reduced motion.
+          if (!reducedMotion) drawStormFlash(now, dt);
           break;
         case 'haze':
           drawHaze(dt);
@@ -385,13 +402,31 @@ export default function CanvasBackground({ effect = 'stars', ghostCount = 4, int
       }
     }
 
+    // Reduced motion: a single still frame (dt = 0 moves nothing).
+    function drawStill() {
+      drawScene(performance.now(), 0);
+    }
+
+    // ---- main loop ----
+    function frame(now) {
+      if (!running) return;
+      rafId = requestAnimationFrame(frame);
+
+      let dt = (now - lastTime) / 1000;
+      lastTime = now;
+      if (dt > 0.1) dt = 0.1; // clamp for tab-switch spikes
+      if (dt < 0) dt = 0;
+
+      drawScene(now, dt);
+    }
+
     // ---- kick off ----
     resize();
     const onResize = () => resize();
     window.addEventListener('resize', onResize);
 
     lastTime = performance.now();
-    rafId = requestAnimationFrame(frame);
+    if (!reducedMotion) rafId = requestAnimationFrame(frame);
 
     return () => {
       running = false;
@@ -403,7 +438,7 @@ export default function CanvasBackground({ effect = 'stars', ghostCount = 4, int
         /* noop */
       }
     };
-  }, [effect, ghostCount, intensity]);
+  }, [effect, ghostCount, intensity, reducedMotion]);
 
   return (
     <canvas
