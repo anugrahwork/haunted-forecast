@@ -50,6 +50,10 @@ src/
 
 Keep `services/` pure: no React imports, no DOM. That makes them trivially testable and swappable.
 
+## Content-Security-Policy
+
+`index.html` carries a CSP meta tag: scripts, styles, fonts and images load only from the site itself, and `connect-src` allows only the two Open-Meteo hosts. Calling any other host needs a matching `connect-src` entry, and any inline `<script>` or `<style>` is blocked. The dev server removes the tag (Vite injects CSS through inline `<style>` tags while developing); production builds keep it.
+
 ## WMO code → haunted condition
 
 | WMO codes | Standard condition | Haunted title | Effect |
