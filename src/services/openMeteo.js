@@ -15,6 +15,39 @@ export const ErrorType = Object.freeze({
   TIMEOUT: "timeout", // no complete answer within REQUEST_TIMEOUT_MS
 });
 
+// Weather fields the app needs; every one must be a finite number.
+export const WEATHER_FIELDS = Object.freeze([
+  "temperature",
+  "feelsLike",
+  "humidity",
+  "weatherCode",
+  "cloudCover",
+  "windSpeed",
+]);
+
+export function isLatitude(value) {
+  return Number.isFinite(value) && value >= -90 && value <= 90;
+}
+
+export function isLongitude(value) {
+  return Number.isFinite(value) && value >= -180 && value <= 180;
+}
+
+// A usable place: non-empty name and finite, in-range coordinates.
+export function isValidPlace(place) {
+  return (
+    !!place &&
+    typeof place.name === "string" &&
+    place.name.trim() !== "" &&
+    isLatitude(place.latitude) &&
+    isLongitude(place.longitude)
+  );
+}
+
+export function isValidWeather(weather) {
+  return !!weather && WEATHER_FIELDS.every((field) => Number.isFinite(weather[field]));
+}
+
 export class ForecastError extends Error {
   constructor(type, message) {
     super(message);
@@ -89,21 +122,20 @@ export async function searchCity(query) {
   }
 
   const result = data.results[0];
-  return {
-    name: result.name,
-    country: result.country,
-    latitude: result.latitude,
-    longitude: result.longitude,
+  const place = {
+    name: typeof result?.name === "string" ? result.name.trim() : "",
+    country: typeof result?.country === "string" ? result.country.trim() : "",
+    latitude: result?.latitude,
+    longitude: result?.longitude,
   };
+  if (!isValidPlace(place)) {
+    throw new ForecastError(ErrorType.SERVICE, "Geocoding result had no name or invalid coordinates");
+  }
+  return place;
 }
 
 export async function fetchWeather(latitude, longitude) {
-  if (
-    typeof latitude !== "number" ||
-    typeof longitude !== "number" ||
-    Number.isNaN(latitude) ||
-    Number.isNaN(longitude)
-  ) {
+  if (!isLatitude(latitude) || !isLongitude(longitude)) {
     throw new ForecastError(ErrorType.SERVICE, "Invalid coordinates for the forecast");
   }
 
@@ -115,12 +147,12 @@ export async function fetchWeather(latitude, longitude) {
 
   const data = await getJson(url, "Forecast");
 
-  const current = data && data.current;
-  if (!current) {
+  const current = data && typeof data === "object" ? data.current : null;
+  if (!current || typeof current !== "object") {
     throw new ForecastError(ErrorType.SERVICE, "Forecast response had no current conditions");
   }
 
-  return {
+  const weather = {
     temperature: current.temperature_2m,
     feelsLike: current.apparent_temperature,
     humidity: current.relative_humidity_2m,
@@ -128,4 +160,11 @@ export async function fetchWeather(latitude, longitude) {
     cloudCover: current.cloud_cover,
     windSpeed: current.wind_speed_10m,
   };
+  // A 200 with null or missing fields would otherwise render NaN or a
+  // silently wrong 0%.
+  if (!isValidWeather(weather)) {
+    const bad = WEATHER_FIELDS.filter((field) => !Number.isFinite(weather[field]));
+    throw new ForecastError(ErrorType.SERVICE, `Forecast fields missing or not numbers: ${bad.join(", ")}`);
+  }
+  return weather;
 }

@@ -6,7 +6,15 @@ import CitySearch from './components/CitySearch';
 import ForecastDisplay from './components/ForecastDisplay';
 import WeatherMetrics from './components/WeatherMetrics';
 import ShareButton from './components/ShareButton';
-import { searchCity, fetchWeather, ErrorType, ForecastError } from './services/openMeteo';
+import {
+  searchCity,
+  fetchWeather,
+  ErrorType,
+  ForecastError,
+  WEATHER_FIELDS,
+  isValidPlace,
+  isValidWeather,
+} from './services/openMeteo';
 import { mapWeatherCode } from './services/weatherMapper';
 
 // The last good forecast, kept on this device so the app can still show
@@ -14,7 +22,6 @@ import { mapWeatherCode } from './services/weatherMapper';
 const CACHE_KEY = 'haunted-forecast:last-success';
 const CACHE_VERSION = 2;
 const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-const WEATHER_FIELDS = ['temperature', 'feelsLike', 'humidity', 'weatherCode', 'cloudCover', 'windSpeed'];
 
 function forgetForecast() {
   try {
@@ -56,11 +63,8 @@ function loadForecast(now = Date.now()) {
       Number.isFinite(entry.savedAt) &&
       age >= 0 &&
       age <= CACHE_MAX_AGE_MS &&
-      typeof city?.name === 'string' &&
-      city.name.trim() !== '' &&
-      Number.isFinite(city.latitude) &&
-      Number.isFinite(city.longitude) &&
-      WEATHER_FIELDS.every((field) => Number.isFinite(weather?.[field]));
+      isValidPlace(city) &&
+      isValidWeather(weather);
     if (valid) {
       return {
         city: {

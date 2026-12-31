@@ -1,4 +1,6 @@
 // src/components/ForecastDisplay.jsx
+import { formatNumber } from '../services/format';
+
 export default function ForecastDisplay({ haunted, place, weather }) {
   if (!haunted || !place || !weather) return null;
 
@@ -24,9 +26,11 @@ export default function ForecastDisplay({ haunted, place, weather }) {
 
         <div className="flex items-end gap-2 pt-2">
           <span className="text-6xl sm:text-7xl font-bold text-[#E0E0E0] leading-none">
-            {Math.round(weather.temperature)}
+            {formatNumber(weather.temperature)}
           </span>
-          <span className="text-2xl text-[#00FFCC] font-semibold pb-2">°C</span>
+          {Number.isFinite(weather.temperature) && (
+            <span className="text-2xl text-[#00FFCC] font-semibold pb-2">°C</span>
+          )}
         </div>
       </div>
     </div>
