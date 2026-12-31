@@ -1,5 +1,5 @@
 // src/App.jsx
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { Ghost, Skull } from 'lucide-react';
 import CanvasBackground from './components/CanvasBackground';
 import CitySearch from './components/CitySearch';
@@ -9,7 +9,96 @@ import ShareButton from './components/ShareButton';
 import { searchCity, fetchWeather, ErrorType, ForecastError } from './services/openMeteo';
 import { mapWeatherCode } from './services/weatherMapper';
 
+// The last good forecast, kept on this device so the app can still show
+// something when the network or the weather service fails.
 const CACHE_KEY = 'haunted-forecast:last-success';
+const CACHE_VERSION = 2;
+const CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+const WEATHER_FIELDS = ['temperature', 'feelsLike', 'humidity', 'weatherCode', 'cloudCover', 'windSpeed'];
+
+function forgetForecast() {
+  try {
+    localStorage.removeItem(CACHE_KEY);
+  } catch {
+    // storage unavailable; nothing to delete
+  }
+}
+
+function saveForecast(city, weather) {
+  try {
+    localStorage.setItem(
+      CACHE_KEY,
+      JSON.stringify({ version: CACHE_VERSION, savedAt: Date.now(), city, weather })
+    );
+  } catch {
+    // storage unavailable or full; the app works without it
+  }
+}
+
+// Returns { city, weather, savedAt } or null. Entries that are corrupt, from
+// an older version, or older than 24 hours are deleted.
+function loadForecast(now = Date.now()) {
+  let raw;
+  try {
+    raw = localStorage.getItem(CACHE_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+
+  try {
+    const entry = JSON.parse(raw);
+    const city = entry?.city;
+    const weather = entry?.weather;
+    const age = now - entry?.savedAt;
+    const valid =
+      entry?.version === CACHE_VERSION &&
+      Number.isFinite(entry.savedAt) &&
+      age >= 0 &&
+      age <= CACHE_MAX_AGE_MS &&
+      typeof city?.name === 'string' &&
+      city.name.trim() !== '' &&
+      Number.isFinite(city.latitude) &&
+      Number.isFinite(city.longitude) &&
+      WEATHER_FIELDS.every((field) => Number.isFinite(weather?.[field]));
+    if (valid) {
+      return {
+        city: {
+          name: city.name,
+          country: typeof city.country === 'string' ? city.country : '',
+          latitude: city.latitude,
+          longitude: city.longitude,
+        },
+        weather: Object.fromEntries(WEATHER_FIELDS.map((field) => [field, weather[field]])),
+        savedAt: entry.savedAt,
+      };
+    }
+  } catch {
+    // corrupt JSON; deleted below
+  }
+  forgetForecast();
+  return null;
+}
+
+function placeLabel(place) {
+  if (!place) return '';
+  return place.country ? `${place.name}, ${place.country}` : place.name;
+}
+
+function formatAge(ms) {
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 1) return 'less than a minute ago';
+  if (minutes < 60) return `${minutes} minute${minutes === 1 ? '' : 's'} ago`;
+  const hours = Math.floor(minutes / 60);
+  return `${hours} hour${hours === 1 ? '' : 's'} ago`;
+}
+
+// Short reasons used in the cached-data banner.
+const FALLBACK_REASONS = {
+  [ErrorType.NETWORK]: 'the connection to the beyond was severed',
+  [ErrorType.SERVICE]: 'the weather spirits are not answering',
+  [ErrorType.TIMEOUT]: 'the spirits took too long to answer',
+};
 
 // What the user sees for each kind of failure. Raw error text is never shown.
 const ERROR_MESSAGES = {
@@ -26,69 +115,61 @@ function errorTypeOf(err) {
 }
 
 export default function App() {
-  const [status, setStatus] = useState('idle'); // idle | loading | success | error
+  const [status, setStatus] = useState('idle'); // idle | loading | success | cached | error
   const [city, setCity] = useState(null);
   const [weather, setWeather] = useState(null);
-  const [mapped, setMapped] = useState(null);
   const [lastQuery, setLastQuery] = useState('');
-  const [cached, setCached] = useState(false);
   const [errorType, setErrorType] = useState(null);
+  const [cachedAt, setCachedAt] = useState(null);
+  const [now, setNow] = useState(() => Date.now());
+
+  // Text and effects come from the same weather data, so they always agree.
+  const mapped = useMemo(
+    () =>
+      weather
+        ? mapWeatherCode(weather.weatherCode, weather.cloudCover, weather.humidity, weather.windSpeed)
+        : null,
+    [weather]
+  );
+
+  // Keep the "cached N minutes ago" text current while cached data is shown.
+  useEffect(() => {
+    if (status !== 'cached') return undefined;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(id);
+  }, [status]);
 
   const runSearch = useCallback(async (query) => {
     if (!query || !query.trim()) return;
     setStatus('loading');
-    setCached(false);
     setErrorType(null);
+    setCachedAt(null);
     setLastQuery(query);
 
     try {
       const geo = await searchCity(query);
-
       const raw = await fetchWeather(geo.latitude, geo.longitude);
-      const mappedData = mapWeatherCode(
-        raw.weatherCode,
-        raw.cloudCover,
-        raw.humidity,
-        raw.windSpeed
-      );
-
-      const payload = {
-        city: geo,
-        weather: raw,
-        mapped: mappedData,
-      };
 
       setCity(geo);
       setWeather(raw);
-      setMapped(mappedData);
       setStatus('success');
-
-      try {
-        localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
-      } catch (e) {
-        // storage may be unavailable; ignore
-      }
+      saveForecast(geo, raw);
     } catch (err) {
-      setErrorType(errorTypeOf(err));
-      // try to restore last successful result
-      let restored = false;
-      try {
-        const rawCache = localStorage.getItem(CACHE_KEY);
-        if (rawCache) {
-          const parsed = JSON.parse(rawCache);
-          if (parsed && parsed.city && parsed.weather && parsed.mapped) {
-            setCity(parsed.city);
-            setWeather(parsed.weather);
-            setMapped(parsed.mapped);
-            setCached(true);
-            restored = true;
-          }
-        }
-      } catch (e) {
-        restored = false;
-      }
+      const type = errorTypeOf(err);
+      setErrorType(type);
 
-      setStatus(restored ? 'success' : 'error');
+      // A city that does not exist is a real answer: never hide it behind
+      // cached data. Only fall back when the network or service failed.
+      const fallback = type === ErrorType.NOT_FOUND ? null : loadForecast();
+      if (fallback) {
+        setCity(fallback.city);
+        setWeather(fallback.weather);
+        setCachedAt(fallback.savedAt);
+        setStatus('cached');
+      } else {
+        setStatus('error');
+      }
     }
   }, []);
 
@@ -155,9 +236,23 @@ export default function App() {
             initialValue={lastQuery}
           />
 
-          {cached && status === 'success' && (
-            <div className="mt-4 text-xs text-spectral/80 text-center italic">
-              The spirits are quiet — showing cached data from beyond.
+          {status === 'cached' && city && (
+            <div className="mt-6 rounded-lg border border-spectral/30 bg-crypt/80 px-4 py-3 text-center text-sm break-words">
+              <p className="text-spectral italic">
+                The spirits are quiet — showing cached data from beyond.
+              </p>
+              <p className="mt-1 text-bone">
+                Could not summon “{lastQuery}”: {FALLBACK_REASONS[errorType] ?? FALLBACK_REASONS[ErrorType.SERVICE]}.
+                {' '}Showing {placeLabel(city)} from {formatAge(now - cachedAt)}.
+              </p>
+              <button
+                type="button"
+                onClick={handleRetry}
+                aria-label={`Retry the summoning for ${lastQuery}`}
+                className="mt-3 px-4 py-1.5 rounded-md border border-ember/60 text-ember bg-ember/10 hover:bg-ember/15 transition-colors font-medium tracking-wide"
+              >
+                Retry the summoning
+              </button>
             </div>
           )}
 
@@ -193,7 +288,7 @@ export default function App() {
             </div>
           )}
 
-          {status === 'success' && mapped && weather && city && (
+          {(status === 'success' || status === 'cached') && mapped && weather && city && (
             <div className="mt-8 space-y-6">
               <ForecastDisplay haunted={mapped} place={city} weather={weather} />
               <WeatherMetrics weather={weather} />
