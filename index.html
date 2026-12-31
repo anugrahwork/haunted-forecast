@@ -14,6 +14,10 @@
       property="og:description"
       content="A spooky static weather app powered by Open-Meteo. Summon the weather for any city."
     />
+    <!-- Open the connections to Open-Meteo while the app loads. crossorigin
+         matches fetch()'s credential-less CORS requests. -->
+    <link rel="preconnect" href="https://api.open-meteo.com" crossorigin />
+    <link rel="preconnect" href="https://geocoding-api.open-meteo.com" crossorigin />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0D0B14" />
