@@ -3,41 +3,89 @@
 const GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 
+// Each request gives up after this long, so a hanging connection can never
+// leave the app stuck on "Summoning spirits...".
+export const REQUEST_TIMEOUT_MS = 10000;
+
+// The kinds of failure the UI explains differently.
+export const ErrorType = Object.freeze({
+  NOT_FOUND: "not-found", // the geocoder has no match for the query
+  NETWORK: "network", // offline, DNS failure, connection dropped
+  SERVICE: "service", // HTTP error (429, 500...) or unusable response data
+  TIMEOUT: "timeout", // no complete answer within REQUEST_TIMEOUT_MS
+});
+
+export class ForecastError extends Error {
+  constructor(type, message) {
+    super(message);
+    this.name = "ForecastError";
+    this.type = type;
+  }
+}
+
+// Fetches JSON with a timeout that covers both the connection and the body.
+// Every failure becomes a ForecastError with a type; messages are for
+// developers only and are never shown to users.
+async function getJson(url, label) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    let response;
+    try {
+      response = await fetch(url, { signal: controller.signal });
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new ForecastError(ErrorType.TIMEOUT, `${label} request timed out`);
+      }
+      throw new ForecastError(ErrorType.NETWORK, `${label} request failed to reach the network`);
+    }
+
+    if (!response.ok) {
+      throw new ForecastError(
+        ErrorType.SERVICE,
+        `${label} service returned HTTP ${response.status}`
+      );
+    }
+
+    try {
+      return await response.json();
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new ForecastError(ErrorType.TIMEOUT, `${label} response timed out`);
+      }
+      if (error instanceof SyntaxError) {
+        throw new ForecastError(ErrorType.SERVICE, `${label} response was not valid JSON`);
+      }
+      throw new ForecastError(ErrorType.NETWORK, `${label} response was interrupted`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function searchCity(query) {
   if (!query || typeof query !== "string" || query.trim() === "") {
-    throw new Error("Please enter a city name to search.");
+    throw new ForecastError(ErrorType.NOT_FOUND, "Empty city query");
   }
 
   const url =
     `${GEOCODING_URL}?name=${encodeURIComponent(query.trim())}` +
     `&count=1&language=en&format=json`;
 
-  let response;
-  try {
-    response = await fetch(url);
-  } catch (error) {
-    throw new Error(
-      `Network error while searching for "${query}". Please check your connection and try again.`
-    );
+  const data = await getJson(url, "Geocoding");
+
+  if (!data || typeof data !== "object") {
+    throw new ForecastError(ErrorType.SERVICE, "Geocoding response was not an object");
   }
 
-  if (!response.ok) {
-    throw new Error(
-      `Geocoding service returned an error (HTTP ${response.status}). Please try again later.`
-    );
+  // Open-Meteo leaves out "results" entirely when nothing matches.
+  if (data.results === undefined || (Array.isArray(data.results) && data.results.length === 0)) {
+    throw new ForecastError(ErrorType.NOT_FOUND, "No geocoding results");
   }
 
-  let data;
-  try {
-    data = await response.json();
-  } catch (error) {
-    throw new Error("Failed to parse the geocoding response.");
-  }
-
-  if (!data || !Array.isArray(data.results) || data.results.length === 0) {
-    throw new Error(
-      `No results found for "${query}". Please check the spelling or try a different city.`
-    );
+  if (!Array.isArray(data.results)) {
+    throw new ForecastError(ErrorType.SERVICE, "Geocoding results were not a list");
   }
 
   const result = data.results[0];
@@ -56,7 +104,7 @@ export async function fetchWeather(latitude, longitude) {
     Number.isNaN(latitude) ||
     Number.isNaN(longitude)
   ) {
-    throw new Error("Invalid coordinates provided for the weather forecast.");
+    throw new ForecastError(ErrorType.SERVICE, "Invalid coordinates for the forecast");
   }
 
   const url =
@@ -65,31 +113,11 @@ export async function fetchWeather(latitude, longitude) {
     `weather_code,cloud_cover,wind_speed_10m` +
     `&wind_speed_unit=ms&timezone=auto`;
 
-  let response;
-  try {
-    response = await fetch(url);
-  } catch (error) {
-    throw new Error(
-      "Network error while fetching the forecast. Please check your connection and try again."
-    );
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      `Weather service returned an error (HTTP ${response.status}). Please try again later.`
-    );
-  }
-
-  let data;
-  try {
-    data = await response.json();
-  } catch (error) {
-    throw new Error("Failed to parse the weather response.");
-  }
+  const data = await getJson(url, "Forecast");
 
   const current = data && data.current;
   if (!current) {
-    throw new Error("Weather service returned an unexpected response format.");
+    throw new ForecastError(ErrorType.SERVICE, "Forecast response had no current conditions");
   }
 
   return {

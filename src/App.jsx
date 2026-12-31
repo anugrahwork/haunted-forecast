@@ -6,10 +6,24 @@ import CitySearch from './components/CitySearch';
 import ForecastDisplay from './components/ForecastDisplay';
 import WeatherMetrics from './components/WeatherMetrics';
 import ShareButton from './components/ShareButton';
-import { searchCity, fetchWeather } from './services/openMeteo';
+import { searchCity, fetchWeather, ErrorType, ForecastError } from './services/openMeteo';
 import { mapWeatherCode } from './services/weatherMapper';
 
 const CACHE_KEY = 'haunted-forecast:last-success';
+
+// What the user sees for each kind of failure. Raw error text is never shown.
+const ERROR_MESSAGES = {
+  [ErrorType.NOT_FOUND]: 'City not found in this realm.',
+  [ErrorType.NETWORK]:
+    'The connection to the beyond was severed. Check your internet connection and try again.',
+  [ErrorType.SERVICE]:
+    'The weather spirits are not answering right now. Try again in a moment.',
+  [ErrorType.TIMEOUT]: 'The spirits took too long to answer. Retry the summoning.',
+};
+
+function errorTypeOf(err) {
+  return err instanceof ForecastError ? err.type : ErrorType.SERVICE;
+}
 
 export default function App() {
   const [status, setStatus] = useState('idle'); // idle | loading | success | error
@@ -18,16 +32,17 @@ export default function App() {
   const [mapped, setMapped] = useState(null);
   const [lastQuery, setLastQuery] = useState('');
   const [cached, setCached] = useState(false);
+  const [errorType, setErrorType] = useState(null);
 
   const runSearch = useCallback(async (query) => {
     if (!query || !query.trim()) return;
     setStatus('loading');
     setCached(false);
+    setErrorType(null);
     setLastQuery(query);
 
     try {
       const geo = await searchCity(query);
-      if (!geo) throw new Error('not-found');
 
       const raw = await fetchWeather(geo.latitude, geo.longitude);
       const mappedData = mapWeatherCode(
@@ -54,6 +69,7 @@ export default function App() {
         // storage may be unavailable; ignore
       }
     } catch (err) {
+      setErrorType(errorTypeOf(err));
       // try to restore last successful result
       let restored = false;
       try {
@@ -165,7 +181,7 @@ export default function App() {
                 The void rejected your request.
               </p>
               <p className="text-tomb mt-2">
-                City not found in this realm.
+                {ERROR_MESSAGES[errorType] ?? ERROR_MESSAGES[ErrorType.SERVICE]}
               </p>
               <button
                 type="button"
