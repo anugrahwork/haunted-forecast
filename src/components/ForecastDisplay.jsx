@@ -1,5 +1,6 @@
 // src/components/ForecastDisplay.jsx
 import { formatNumber } from '../services/format';
+import { placeLabel } from '../services/openMeteo';
 
 export default function ForecastDisplay({ haunted, place, weather }) {
   if (!haunted || !place || !weather) return null;
@@ -19,8 +20,7 @@ export default function ForecastDisplay({ haunted, place, weather }) {
             {haunted.condition}
           </span>
           <span className="text-sm text-[#A0A0B0]">
-            {place.name}
-            {place.country ? `, ${place.country}` : ''}
+            {placeLabel(place)}
           </span>
         </div>
 

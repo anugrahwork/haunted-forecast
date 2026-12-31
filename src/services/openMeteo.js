@@ -7,6 +7,27 @@ const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 // leave the app stuck on "Summoning spirits...".
 export const REQUEST_TIMEOUT_MS = 10000;
 
+// Longest city query accepted from the search box or the ?city= URL parameter.
+export const MAX_QUERY_LENGTH = 100;
+
+// Collapses whitespace, trims, and caps a city query.
+export function cleanQuery(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.replace(/\s+/g, " ").trim().slice(0, MAX_QUERY_LENGTH).trim();
+}
+
+// "Salem, Massachusetts, United States". Open-Meteo resolves this back to the
+// same place, while "Salem" or "Salem, United States" can land elsewhere.
+// Used for the URL, the share link and the search box.
+export function placeLabel(place) {
+  if (!place || !place.name) return "";
+  const region =
+    place.admin1 && place.admin1.toLowerCase() !== place.name.toLowerCase() ? place.admin1 : "";
+  const full = [place.name, region, place.country].filter(Boolean).join(", ");
+  if (full.length <= MAX_QUERY_LENGTH) return full;
+  return cleanQuery([place.name, place.country].filter(Boolean).join(", "));
+}
+
 // The kinds of failure the UI explains differently.
 export const ErrorType = Object.freeze({
   NOT_FOUND: "not-found", // the geocoder has no match for the query
@@ -97,13 +118,16 @@ async function getJson(url, label) {
   }
 }
 
+const optionalText = (value) => (typeof value === "string" ? value.trim() : "");
+
 export async function searchCity(query) {
-  if (!query || typeof query !== "string" || query.trim() === "") {
+  const name = cleanQuery(query);
+  if (!name) {
     throw new ForecastError(ErrorType.NOT_FOUND, "Empty city query");
   }
 
   const url =
-    `${GEOCODING_URL}?name=${encodeURIComponent(query.trim())}` +
+    `${GEOCODING_URL}?name=${encodeURIComponent(name)}` +
     `&count=1&language=en&format=json`;
 
   const data = await getJson(url, "Geocoding");
@@ -123,8 +147,9 @@ export async function searchCity(query) {
 
   const result = data.results[0];
   const place = {
-    name: typeof result?.name === "string" ? result.name.trim() : "",
-    country: typeof result?.country === "string" ? result.country.trim() : "",
+    name: optionalText(result?.name),
+    admin1: optionalText(result?.admin1),
+    country: optionalText(result?.country),
     latitude: result?.latitude,
     longitude: result?.longitude,
   };

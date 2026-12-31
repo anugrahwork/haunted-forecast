@@ -1,5 +1,5 @@
 // src/App.jsx
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { Ghost, Skull } from 'lucide-react';
 import CanvasBackground from './components/CanvasBackground';
 import CitySearch from './components/CitySearch';
@@ -14,8 +14,36 @@ import {
   WEATHER_FIELDS,
   isValidPlace,
   isValidWeather,
+  cleanQuery,
+  placeLabel,
 } from './services/openMeteo';
 import { mapWeatherCode } from './services/weatherMapper';
+
+const DEFAULT_CITY = 'Salem';
+
+// ?city= from the address bar, cleaned and capped like typed input.
+function readUrlCity() {
+  try {
+    return cleanQuery(new URLSearchParams(window.location.search).get('city') ?? '');
+  } catch {
+    return '';
+  }
+}
+
+// Writes the resolved place into ?city=. 'push' adds a history entry (a new
+// search by the user); 'replace' rewrites the current one (first load, Back,
+// Forward), so history never gains duplicate entries.
+function writeUrlCity(label, mode) {
+  try {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('city') === label) return;
+    url.searchParams.set('city', label);
+    if (mode === 'push') window.history.pushState({}, '', url.toString());
+    else window.history.replaceState(window.history.state, '', url.toString());
+  } catch {
+    // history unavailable (sandboxed frame); the app still works
+  }
+}
 
 // The last good forecast, kept on this device so the app can still show
 // something when the network or the weather service fails.
@@ -69,6 +97,7 @@ function loadForecast(now = Date.now()) {
       return {
         city: {
           name: city.name,
+          admin1: typeof city.admin1 === 'string' ? city.admin1 : '',
           country: typeof city.country === 'string' ? city.country : '',
           latitude: city.latitude,
           longitude: city.longitude,
@@ -82,11 +111,6 @@ function loadForecast(now = Date.now()) {
   }
   forgetForecast();
   return null;
-}
-
-function placeLabel(place) {
-  if (!place) return '';
-  return place.country ? `${place.name}, ${place.country}` : place.name;
 }
 
 function formatAge(ms) {
@@ -126,6 +150,12 @@ export default function App() {
   const [errorType, setErrorType] = useState(null);
   const [cachedAt, setCachedAt] = useState(null);
   const [now, setNow] = useState(() => Date.now());
+  const [inputValue, setInputValue] = useState(() => readUrlCity());
+
+  // Every search gets a number; only the newest one may update the screen,
+  // so a slow earlier search can never overwrite a newer result.
+  const requestIdRef = useRef(0);
+  const lastRequestRef = useRef(null);
 
   // Text and effects come from the same weather data, so they always agree.
   const mapped = useMemo(
@@ -144,22 +174,35 @@ export default function App() {
     return () => clearInterval(id);
   }, [status]);
 
-  const runSearch = useCallback(async (query) => {
-    if (!query || !query.trim()) return;
+  const runSearch = useCallback(async (rawQuery, historyMode) => {
+    const query = cleanQuery(rawQuery);
+    if (!query) return;
+    const requestId = ++requestIdRef.current;
+    const isCurrent = () => requestId === requestIdRef.current;
+    lastRequestRef.current = { query, historyMode };
+
     setStatus('loading');
     setErrorType(null);
     setCachedAt(null);
     setLastQuery(query);
+    setInputValue(query);
 
     try {
       const geo = await searchCity(query);
+      if (!isCurrent()) return;
       const raw = await fetchWeather(geo.latitude, geo.longitude);
+      if (!isCurrent()) return;
 
+      const label = placeLabel(geo);
       setCity(geo);
       setWeather(raw);
       setStatus('success');
+      setInputValue(label);
       saveForecast(geo, raw);
+      // Only a successful search changes the URL.
+      writeUrlCity(label, historyMode);
     } catch (err) {
+      if (!isCurrent()) return;
       const type = errorTypeOf(err);
       setErrorType(type);
 
@@ -177,38 +220,20 @@ export default function App() {
     }
   }, []);
 
-  // On mount: read ?city= from URL, else default to Salem
+  // On load, and on every Back/Forward, show the city named in ?city=
+  // (Salem when there is none).
   useEffect(() => {
-    let initial = 'Salem';
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const urlCity = params.get('city');
-      if (urlCity && urlCity.trim()) initial = urlCity.trim();
-    } catch (e) {
-      // ignore
-    }
-    runSearch(initial);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const showUrlCity = () => runSearch(readUrlCity() || DEFAULT_CITY, 'replace');
+    showUrlCity();
+    window.addEventListener('popstate', showUrlCity);
+    return () => window.removeEventListener('popstate', showUrlCity);
+  }, [runSearch]);
 
-  const handleSearch = (query) => {
-    if (!query || !query.trim()) return;
-    const trimmed = query.trim();
-
-    // Update URL param without page reload
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.set('city', trimmed);
-      window.history.pushState({}, '', url.toString());
-    } catch (e) {
-      // ignore
-    }
-
-    runSearch(trimmed);
-  };
+  const handleSearch = (query) => runSearch(query, 'push');
 
   const handleRetry = () => {
-    if (lastQuery) runSearch(lastQuery);
+    const last = lastRequestRef.current;
+    if (last) runSearch(last.query, last.historyMode);
   };
 
   const isLoading = status === 'loading';
@@ -235,9 +260,10 @@ export default function App() {
         {/* Main column */}
         <main className="flex-1 w-full max-w-2xl mx-auto px-4 pb-12">
           <CitySearch
+            value={inputValue}
+            onChange={setInputValue}
             onSearch={handleSearch}
             loading={isLoading}
-            initialValue={lastQuery}
           />
 
           {status === 'cached' && city && (

@@ -1,15 +1,17 @@
 // src/components/CitySearch.jsx
 import { useState } from 'react';
 import { Search } from 'lucide-react';
+import { MAX_QUERY_LENGTH } from '../services/openMeteo';
 
-export default function CitySearch({ onSearch, loading, initialValue = '' }) {
-  const [query, setQuery] = useState(initialValue);
+// Controlled by App so the box always shows the city that is loaded,
+// including one that came from ?city= or from Back/Forward.
+export default function CitySearch({ value, onChange, onSearch, loading }) {
   const [warning, setWarning] = useState('');
 
   const handleSubmit = (e) => {
     e.preventDefault();
     if (loading) return;
-    const trimmed = query.trim();
+    const trimmed = value.trim();
     if (!trimmed) {
       setWarning('Please enter a valid city name.');
       return;
@@ -27,12 +29,13 @@ export default function CitySearch({ onSearch, loading, initialValue = '' }) {
       <div className="flex items-stretch gap-2">
         <input
           type="text"
-          value={query}
+          value={value}
           onChange={(e) => {
-            setQuery(e.target.value);
+            onChange(e.target.value);
             if (warning) setWarning('');
           }}
           placeholder="Salem..."
+          maxLength={MAX_QUERY_LENGTH}
           disabled={loading}
           aria-invalid={warning ? 'true' : 'false'}
           aria-describedby={warning ? 'city-search-warning' : undefined}
