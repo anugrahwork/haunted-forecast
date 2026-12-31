@@ -1,19 +1,49 @@
 // Haunted Forecast service worker — app shell only.
 //
-// What it does: saves the app's own files (HTML, JS, CSS, icons) on the
-// device so the installed app opens instantly and still shows its shell
-// offline. It collects nothing and stores no personal data.
+// What it does: saves the app's own files (HTML, JS, CSS, fonts, icons) on
+// the device so the installed app opens instantly and still opens offline.
+// It collects nothing and stores no personal data.
 //
-// What it never caches: weather data. Every forecast request goes straight
-// to Open-Meteo over the network, so the weather is always live.
+// What it never caches: weather data. Open-Meteo is another origin, so those
+// requests are never touched here and always go to the network.
+//
+// The build (see vite.config.js) replaces the two placeholders below with a
+// build id and the list of hashed files in assets/. Each deploy therefore
+// gets its own cache, and the old one is deleted when the new worker starts.
 
-const CACHE = 'haunted-forecast-v1';
+const BUILD_ID = /* build:id */ 'dev';
+const BUILT_ASSETS = /* build:assets */ [];
+
+const CACHE_PREFIX = 'haunted-forecast-';
+const CACHE = `${CACHE_PREFIX}v2-${BUILD_ID}`;
+
+// URLs are relative to this file, i.e. to the app's base path.
+const SHELL_URL = new URL('./', self.location).href;
+const SHELL_PATHS = [new URL('./', self.location).pathname, new URL('index.html', self.location).pathname];
+const ASSETS_PATH = new URL('assets/', self.location).pathname;
+// Lookups ignore Vary: servers may send "Vary: Origin", and the page's
+// crossorigin script/CSS requests would then miss files saved by the worker.
+// Safe here because every cached URL belongs to exactly one build.
+const MATCH_OPTIONS = { ignoreVary: true };
+
+const PRECACHE = [
+  './',
+  'manifest.webmanifest',
+  'favicon.svg',
+  'icons/icon-192.png',
+  'icons/icon-512.png',
+  ...BUILT_ASSETS,
+];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.add('/haunted-forecast/'))
+    caches
+      .open(CACHE)
+      // 'reload' skips the HTTP cache, so the shell and the asset list
+      // always come from the same deploy.
+      .then((cache) => cache.addAll(PRECACHE.map((url) => new Request(url, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
@@ -21,31 +51,65 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key)))
+        Promise.all(
+          keys
+            .filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE)
+            .map((key) => caches.delete(key))
+        )
       )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
-self.addEventListener('fetch', (event) => {
-  const url = new URL(event.request.url);
-  // Only same-origin GET requests (the app's own files). Everything else —
-  // including all Open-Meteo weather calls — always goes to the network.
-  if (event.request.method !== 'GET' || url.origin !== self.location.origin) {
-    return;
-  }
-  event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request)
-        .then((response) => {
-          if (response && response.ok) {
-            const copy = response.clone();
-            caches.open(CACHE).then((cache) => cache.put(event.request, copy));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+// Saving a copy must never break the response (quota full, storage off).
+function saveCopy(event, key, response) {
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.put(key, response))
+      .catch(() => {})
   );
+}
+
+// HTML: network first so a new deploy shows up right away; offline, fall
+// back to the saved shell. Any in-scope URL (including ?city= share links)
+// opens the shell, and the app reads ?city= itself.
+async function networkFirstPage(event, url) {
+  try {
+    const response = await fetch(event.request);
+    const isHtml = (response.headers.get('content-type') || '').includes('text/html');
+    if (response.ok && isHtml && SHELL_PATHS.includes(url.pathname)) {
+      saveCopy(event, SHELL_URL, response.clone());
+    }
+    return response;
+  } catch (error) {
+    const shell = await caches.match(SHELL_URL, MATCH_OPTIONS);
+    if (shell) return shell;
+    throw error;
+  }
+}
+
+// Hashed files never change, and the other static files are saved per
+// build, so the cache answers first.
+async function cacheFirst(event) {
+  const cached = await caches.match(event.request, MATCH_OPTIONS);
+  if (cached) return cached;
+  const response = await fetch(event.request);
+  if (response.ok) saveCopy(event, event.request, response.clone());
+  return response;
+}
+
+self.addEventListener('fetch', (event) => {
+  const { request } = event;
+  const url = new URL(request.url);
+  // Only same-origin GET requests (the app's own files). Everything else,
+  // including all Open-Meteo weather calls, always goes to the network.
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (request.cache === 'only-if-cached' && request.mode !== 'same-origin') return;
+
+  if (request.mode === 'navigate') {
+    event.respondWith(networkFirstPage(event, url));
+  } else if (url.pathname.startsWith(ASSETS_PATH) || PRECACHE.some((p) => new URL(p, self.location).pathname === url.pathname)) {
+    event.respondWith(cacheFirst(event));
+  }
 });

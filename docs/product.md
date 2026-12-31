@@ -13,17 +13,17 @@ Some expectations:
 - The search field should be reachable and obvious on first load.
 - An empty search does nothing except show a short warning asking for a valid city name.
 - If nothing matches, say so clearly and let the user try again.
-- While a search is running, the input is disabled so requests don't pile up.
+- While a search is running, new submits are ignored so requests don't pile up. The search box and button keep keyboard focus.
 
 ## Live weather fetch
 
 Once a city is picked, the app fetches current weather for that location from Open-Meteo. The UI has three states:
 
 - **Loading** — show something atmospheric but calm ("Summoning spirits..."). The user should know a fetch is in progress.
-- **Error** — if the network fails or the city can't be found, show a clear message ("The void rejected your request. City not found in this realm.") with a retry option. No raw stack traces.
+- **Error** — show a clear message with a retry option, matched to what went wrong: the city can't be found ("City not found in this realm."), the network is down, the weather service is failing, or it took too long (each request gives up after 10 seconds). No raw error text or stack traces.
 - **Success** — render the haunted retelling and the effects.
 
-If a fetch fails but a previous forecast was loaded successfully, the app shows the last good data from its local cache and says so, instead of going blank.
+If the network or the weather service fails but a forecast from the last 24 hours is saved, the app shows it instead of going blank, with a banner naming the city that failed, the cached city, and how old the data is. A city that doesn't exist is never hidden behind cached data.
 
 We only need current conditions for v1. Forecasts can come later.
 
@@ -67,9 +67,9 @@ Text must always be legible against the effects. If a canvas effect would cover 
 
 The current city is reflected in the URL as `?city=` so the page can be reloaded, bookmarked, or sent to a friend.
 
-- On load, if `?city=` is present, the app resolves it and fetches weather immediately.
-- A **copy-link** button near the forecast copies the current URL to the clipboard and gives brief visual confirmation.
-- Changing the city updates the URL without a full reload.
+- On load, if `?city=` is present, the app resolves it and fetches weather immediately. Back and Forward show the city in the URL.
+- A **copy-link** button near the forecast copies a link naming the city, region and country (so "Salem" or "Paris" reaches the same place for the recipient) and confirms visually, or says so if copying fails.
+- A successful search updates the URL without a full reload.
 
 ## Zero API keys
 

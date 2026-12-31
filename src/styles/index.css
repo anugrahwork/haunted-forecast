@@ -8,7 +8,7 @@ body {
   min-height: 100vh;
   background-color: #0d0b14;
   color: #e0e0e0;
-  font-family: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  font-family: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -48,4 +48,13 @@ body {
 
 .animate-float {
   animation: float 2.5s ease-in-out infinite;
+}
+
+/* Respect the OS "reduce motion" setting: no floating ghost, no pulsing text.
+   The canvas switches to a single still frame in CanvasBackground.jsx. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-float,
+  .animate-pulse {
+    animation: none;
+  }
 }

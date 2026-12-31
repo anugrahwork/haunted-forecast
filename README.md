@@ -24,9 +24,11 @@ Open the live demo in your phone or desktop browser, then use the browser's
 own icon, and still works offline for the app shell (weather itself is
 always fetched live).
 
-Installing stores nothing about you: no account, no tracking, no analytics.
-The only thing saved on your own device is the last city you searched and
-its forecast, so the app can show something while offline.
+No account, no analytics, no trackers. The only saved data is your last
+searched city and forecast on this device, kept for up to 24 hours so the app
+can show something while offline. The city you search for is sent to
+Open-Meteo to look up the weather; everything else, including the fonts, is
+served from this site.
 
 ## Tech Stack
 
@@ -61,8 +63,15 @@ haunted-forecast/
 │   ├── architecture.md
 │   ├── product.md
 │   └── roadmap.md
+├── .github/
+│   ├── dependabot.yml
+│   └── workflows/
+│       └── deploy.yml
 ├── public/
 │   ├── favicon.svg
+│   ├── fonts/
+│   │   ├── Creepster-OFL.txt
+│   │   └── Inter-OFL.txt
 │   ├── icons/
 │   │   ├── icon-192.png
 │   │   └── icon-512.png
@@ -76,13 +85,16 @@ haunted-forecast/
 │   │   ├── ShareButton.jsx
 │   │   └── WeatherMetrics.jsx
 │   ├── services/
+│   │   ├── format.js
 │   │   ├── openMeteo.js
 │   │   └── weatherMapper.js
 │   ├── styles/
+│   │   ├── fonts.css
 │   │   └── index.css
 │   ├── App.jsx
 │   └── main.jsx
 ├── .gitignore
+├── .nvmrc
 ├── LICENSE
 ├── README.md
 ├── index.html
@@ -105,3 +117,7 @@ Open-Meteo provides current conditions and city geocoding. We use its WMO weathe
 ## License
 
 MIT License — see [LICENSE](LICENSE) for the full text.
+
+The Creepster and Inter fonts are bundled from npm (`@fontsource`) and are
+licensed under the SIL Open Font License 1.1; their license texts are in
+[`public/fonts/`](public/fonts/).

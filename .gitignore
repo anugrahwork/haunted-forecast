@@ -14,3 +14,8 @@ dist/
 
 # Vite
 .vite/
+
+# Local editor and tool folders (hidden folders at the repo root).
+# .github/ holds the deploy workflow and Dependabot config, so keep it.
+/.*/
+!/.github/

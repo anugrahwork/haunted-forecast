@@ -1,5 +1,6 @@
 // src/components/WeatherMetrics.jsx
 import { Thermometer, Droplets, Wind, Cloud } from 'lucide-react';
+import { formatWithUnit } from '../services/format';
 
 export default function WeatherMetrics({ weather }) {
   if (!weather) return null;
@@ -7,25 +8,25 @@ export default function WeatherMetrics({ weather }) {
   const metrics = [
     {
       label: 'Feels Like',
-      value: `${Math.round(weather.feelsLike)}°C`,
+      value: formatWithUnit(weather.feelsLike, '°C'),
       Icon: Thermometer,
       accent: '#FF1E27',
     },
     {
       label: 'Humidity',
-      value: `${Math.round(weather.humidity)}%`,
+      value: formatWithUnit(weather.humidity, '%'),
       Icon: Droplets,
       accent: '#00FFCC',
     },
     {
       label: 'Wind',
-      value: `${Number(weather.windSpeed).toFixed(1)} m/s`,
+      value: formatWithUnit(weather.windSpeed, ' m/s', 1),
       Icon: Wind,
       accent: '#7B2CBF',
     },
     {
       label: 'Cloud Cover',
-      value: `${Math.round(weather.cloudCover)}%`,
+      value: formatWithUnit(weather.cloudCover, '%'),
       Icon: Cloud,
       accent: '#00FFCC',
     },

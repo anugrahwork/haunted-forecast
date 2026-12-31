@@ -2,6 +2,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
+import './styles/fonts.css';
 import './styles/index.css';
 
 // Register the service worker in production so the app can be installed

@@ -16,7 +16,7 @@ export default {
       },
       fontFamily: {
         display: ['Creepster', 'cursive'],
-        body: ['Inter', 'sans-serif'],
+        body: ['Inter Variable', 'sans-serif'],
       },
     },
   },
