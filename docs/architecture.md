@@ -53,16 +53,21 @@ Keep `services/` pure: no React imports, no DOM. That makes them trivially testa
 | WMO codes | Standard condition | Haunted title | Effect |
 |---|---|---|---|
 | 0 | Clear Sky | Full-Moon Haunting | stars |
-| 1, 2, 3 | Partly Cloudy | Phantom Shadows | ghosts |
+| 1 | Mainly Clear | Phantom Shadows | ghosts |
+| 2 | Partly Cloudy | Phantom Shadows | ghosts |
+| 3 | Overcast | Phantom Shadows | ghosts |
 | 45, 48 | Fog | Dead Man's Mist | fog |
 | 51, 53, 55 | Drizzle | Spectral Tears | drizzle |
+| 56, 57 | Freezing Drizzle | Frostbitten Tears | drizzle |
 | 61, 63, 65 | Rain | Cursed Downpour | rain |
+| 66, 67 | Freezing Rain | Black Ice Requiem | rain |
 | 71, 73, 75, 77 | Snow | Frozen Graveyard | snow |
 | 80, 81, 82 | Rain Showers | Deluge of the Damned | rain |
+| 85, 86 | Snow Showers | Frozen Graveyard | snow |
 | 95, 96, 99 | Thunderstorm | Witch's Wrath Storm | storm |
 | anything else | Unmapped | Hellish Haze | haze |
 
-Codes come from Open-Meteo's `weather_code` field, which uses WMO interpretation codes. The mapping lives in one place: `services/weatherMapper.js`.
+Codes come from Open-Meteo's `weather_code` field, which uses WMO interpretation codes. The mapper coerces the code with `Number()` first, so `"3"` and `3` map the same way. The mapping lives in one place: `services/weatherMapper.js`.
 
 Effect derivation, briefly:
 

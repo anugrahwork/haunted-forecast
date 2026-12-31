@@ -18,13 +18,25 @@ function computeIntensity(humidity, windSpeed) {
   return clamp(humidityFactor + windFactor, 0, 1);
 }
 
+// WMO codes 1-3 share one haunting but have different standard labels.
+const CLOUD_CONDITIONS = { 1: "Mainly Clear", 2: "Partly Cloudy", 3: "Overcast" };
+
+// Number() turns "3" into 3. null, booleans and blank strings are not codes
+// (Number(null) would be 0, "clear sky"), so they fall through to the default.
+function toCode(code) {
+  if (typeof code === "number") return code;
+  if (typeof code === "string" && code.trim() !== "") return Number(code);
+  return NaN;
+}
+
 export function mapWeatherCode(code, cloudCover, humidity, windSpeed) {
   const ghostCount = computeGhostCount(cloudCover);
   const intensity = computeIntensity(humidity, windSpeed);
 
   const base = { ghostCount, intensity };
+  const wmo = toCode(code);
 
-  switch (code) {
+  switch (wmo) {
     case 0:
       return {
         ...base,
@@ -43,7 +55,7 @@ export function mapWeatherCode(code, cloudCover, humidity, windSpeed) {
         title: "Phantom Shadows",
         narrative:
           "Wisps of restless spirits drift across the dimming sky, blotting out hope.",
-        condition: "Partly Cloudy",
+        condition: CLOUD_CONDITIONS[wmo],
         effect: "ghosts",
       };
 
@@ -70,6 +82,17 @@ export function mapWeatherCode(code, cloudCover, humidity, windSpeed) {
         effect: "drizzle",
       };
 
+    case 56:
+    case 57:
+      return {
+        ...base,
+        title: "Frostbitten Tears",
+        narrative:
+          "An icy drizzle glazes every gravestone. Each drop freezes the moment it touches the earth.",
+        condition: "Freezing Drizzle",
+        effect: "drizzle",
+      };
+
     case 61:
     case 63:
     case 65:
@@ -79,6 +102,17 @@ export function mapWeatherCode(code, cloudCover, humidity, windSpeed) {
         narrative:
           "Heavy, blood-dark rain lashes against the earth. The soil screams as it drenches.",
         condition: "Rain",
+        effect: "rain",
+      };
+
+    case 66:
+    case 67:
+      return {
+        ...base,
+        title: "Black Ice Requiem",
+        narrative:
+          "Rain turns to ice as it lands, sealing the streets in a glassy shroud. Every step cracks like bone.",
+        condition: "Freezing Rain",
         effect: "rain",
       };
 
@@ -105,6 +139,17 @@ export function mapWeatherCode(code, cloudCover, humidity, windSpeed) {
           "Plunged into violent downpours. Torrents wash away the barrier between realms.",
         condition: "Rain Showers",
         effect: "rain",
+      };
+
+    case 85:
+    case 86:
+      return {
+        ...base,
+        title: "Frozen Graveyard",
+        narrative:
+          "Bursts of ash-snow sweep over the tombstones, then vanish. Glacial wraiths dance in the gusts.",
+        condition: "Snow Showers",
+        effect: "snow",
       };
 
     case 95:
