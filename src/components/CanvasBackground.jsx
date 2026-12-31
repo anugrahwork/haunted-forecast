@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const DPR_CAP = 2;
+const RESIZE_DEBOUNCE_MS = 150;
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
 // Tracks the OS "reduce motion" setting, including changes while open.
@@ -402,35 +403,59 @@ export default function CanvasBackground({ effect = 'stars', ghostCount = 4, int
       }
     }
 
+    function stop() {
+      running = false;
+      cancelAnimationFrame(rafId);
+    }
+
+    // The background is decoration: if drawing fails, stop the effect once
+    // instead of throwing on every frame. The rest of the app keeps working.
+    function safeDraw(now, dt) {
+      try {
+        drawScene(now, dt);
+        return true;
+      } catch (error) {
+        stop();
+        if (import.meta.env.DEV) console.error('Canvas effect stopped:', error);
+        return false;
+      }
+    }
+
     // Reduced motion: a single still frame (dt = 0 moves nothing).
     function drawStill() {
-      drawScene(performance.now(), 0);
+      if (running) safeDraw(performance.now(), 0);
     }
 
     // ---- main loop ----
     function frame(now) {
       if (!running) return;
-      rafId = requestAnimationFrame(frame);
 
       let dt = (now - lastTime) / 1000;
       lastTime = now;
       if (dt > 0.1) dt = 0.1; // clamp for tab-switch spikes
       if (dt < 0) dt = 0;
 
-      drawScene(now, dt);
+      // Schedule the next frame only after this one drew without error.
+      if (safeDraw(now, dt)) rafId = requestAnimationFrame(frame);
     }
 
     // ---- kick off ----
     resize();
-    const onResize = () => resize();
+    // Mobile URL bars fire resize repeatedly while scrolling; rebuild the
+    // particles once the size settles.
+    let resizeTimer = 0;
+    const onResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(resize, RESIZE_DEBOUNCE_MS);
+    };
     window.addEventListener('resize', onResize);
 
     lastTime = performance.now();
     if (!reducedMotion) rafId = requestAnimationFrame(frame);
 
     return () => {
-      running = false;
-      cancelAnimationFrame(rafId);
+      stop();
+      clearTimeout(resizeTimer);
       window.removeEventListener('resize', onResize);
       try {
         ctx.clearRect(0, 0, width, height);
