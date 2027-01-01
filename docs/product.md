@@ -15,6 +15,15 @@ Some expectations:
 - If nothing matches, say so clearly and let the user try again.
 - While a search is running, new submits are ignored so requests don't pile up. The search box and button keep keyboard focus.
 
+## Use my location
+
+A **Use my location** button sits under the search bar. Nothing asks for the visitor's position until they tap it, so a first visit still opens instantly on Salem, Massachusetts with no permission prompt.
+
+- On tap the browser asks for permission once. The position is rounded to 2 decimal places (about 1 km) and only the rounded coordinates go to Open-Meteo's forecast service. No reverse geocoding, no IP location.
+- The forecast is labelled "Your location (1.35, 103.82)". The address bar shows the plain app address, never coordinates, and there is no share button for this forecast.
+- If the position can't be used (permission denied, position unavailable, too slow, or a browser without geolocation) the current forecast stays on screen and a short message says what happened and what to try.
+- The app opens next time on the last choice: the last city searched, or the location if the button was used more recently. A `?city=` link always wins and doesn't replace that choice. Salem is only for brand-new visitors.
+
 ## Live weather fetch
 
 Once a city is picked, the app fetches current weather for that location from Open-Meteo. The UI has three states:

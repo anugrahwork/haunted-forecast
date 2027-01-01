@@ -7,6 +7,7 @@ Live demo: https://anugrahwork.github.io/haunted-forecast/
 ## Features
 
 - Search any city worldwide via geocoding
+- "Use my location" button: the forecast for where you are, asked for only when you tap it
 - Live weather data from Open-Meteo public APIs
 - Haunted retelling of 8+ weather conditions with effects scaled by real data
 - Ghost count (0–12) driven by cloud cover
@@ -24,11 +25,20 @@ Open the live demo in your phone or desktop browser, then use the browser's
 own icon, and still works offline for the app shell (weather itself is
 always fetched live).
 
-No account, no analytics, no trackers. The only saved data is your last
-searched city and forecast on this device, kept for up to 24 hours so the app
-can show something while offline. The city you search for is sent to
-Open-Meteo to look up the weather; everything else, including the fonts, is
-served from this site.
+No account, no analytics, no trackers, no backend, no API key. Everything
+except the weather, including the fonts, is served from this site.
+
+- **What is sent, and where.** The city you search for goes to Open-Meteo to
+  look up the weather. Your location is asked for only when you tap
+  **Use my location**, never on page load. It is rounded to 2 decimal places
+  (about 1 km) and sent only to Open-Meteo's forecast service, the same way a
+  searched city's coordinates are. There is no reverse geocoding and no IP
+  lookup, and coordinates never appear in the page address or a share link.
+- **What is saved on this device.** The last forecast, kept for up to 24 hours
+  so the app can show something while offline. And the place to open on next
+  time: the last city you searched for, or your rounded location if you used
+  the button more recently. Searching for a city replaces a remembered
+  location; clearing this site's data in your browser removes both.
 
 ## Tech Stack
 
@@ -82,10 +92,12 @@ haunted-forecast/
 │   │   ├── CanvasBackground.jsx
 │   │   ├── CitySearch.jsx
 │   │   ├── ForecastDisplay.jsx
+│   │   ├── LocationButton.jsx
 │   │   ├── ShareButton.jsx
 │   │   └── WeatherMetrics.jsx
 │   ├── services/
 │   │   ├── format.js
+│   │   ├── geolocation.js
 │   │   ├── openMeteo.js
 │   │   └── weatherMapper.js
 │   ├── styles/
