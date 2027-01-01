@@ -35,7 +35,7 @@ served from this site.
 - **Vite** — build tool and dev server
 - **React** — UI framework
 - **Plain JavaScript** — no TypeScript, keep it simple
-- **Tailwind CSS** — utility-first styling
+- **Tailwind CSS 4** — utility-first styling, configured in `src/styles/index.css`
 - **Open-Meteo** — weather and geocoding data (no API key)
 - **Static site** — deployable anywhere that serves files
 
@@ -99,8 +99,6 @@ haunted-forecast/
 ├── README.md
 ├── index.html
 ├── package.json
-├── postcss.config.js
-├── tailwind.config.js
 └── vite.config.js
 ```
 
