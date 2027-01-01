@@ -23,7 +23,12 @@ App
 4. **Mapping** — The raw result is passed through `mapWeatherCode` from `services/weatherMapper.js`, which returns `{ title, narrative, condition, effect, ghostCount, intensity }`.
 5. **Render** — `ForecastDisplay` renders the title, narrative, and temperature; `WeatherMetrics` renders the numbers; `CanvasBackground` receives `effect`, `ghostCount`, and `intensity` and draws the matching atmosphere. Text and effects read from the same state, so they always agree.
 6. **Cache** — On success, `App` saves `{ version, savedAt, city, weather }` to `localStorage`. Entries that are corrupt, from another version, or older than 24 hours are deleted when read.
-7. **URL sync** — After a successful search, `App` writes the resolved place ("Name, Region, Country") into `?city=`: `pushState` for a new search, `replaceState` on first load and on Back/Forward. The search box shows the same text. On first load and on every `popstate`, `?city=` seeds the search; without it the app shows Salem, Massachusetts, United States from a built-in place, so only the forecast is requested.
+7. **URL sync** — After a successful search, `App` writes the resolved place ("Name, Region, Country") into `?city=`: `pushState` for a new search, `replaceState` on first load and on Back/Forward. The search box shows the same text. A "Your location" forecast uses the plain app address instead (no `?city=`, no coordinates) and keeps its rounded coordinates in `history.state`, which stays in the browser; the search box is left empty.
+8. **What opens** — On first load and on every `popstate`, in this order: a `?city=` value (geocoded), a "Your location" history entry, the remembered place, then Salem, Massachusetts, United States from a built-in place. Only the first needs the geocoder; none of them asks for the location.
+9. **Use my location** — Only the button calls `findLocation` in `services/geolocation.js`, which wraps `navigator.geolocation.getCurrentPosition` (low accuracy, 10 s timeout, positions up to 10 minutes old accepted) and gives up after 30 s if the browser never answers. It returns a place `{ kind: 'location', name: 'Your location', latitude, longitude }` rounded to 2 decimals, or rejects with a typed error: `location-denied`, `location-unavailable`, `location-timeout` or `location-unsupported`. The rounded place then goes through the same forecast fetch as a search.
+10. **Remembered place** — A typed search or a location success saves `{ version, savedAt, place }` under `haunted-forecast:place` in `localStorage`, with no expiry; the next choice replaces it. Share links, the Salem default and Back/Forward don't change it. Corrupt entries are deleted when read.
+
+Location errors never change the screen: the current forecast stays, and `LocationButton` shows the matching message under the button with `role="alert"`.
 
 Errors carry a type from the service layer: `not-found`, `network`, `service` or `timeout`. `App` shows the matching message with a retry button that re-runs the failed search. For `network`, `service` and `timeout` it shows the cached forecast instead, if there is a valid one, with a banner naming the failed query, the cached city and its age. A `not-found` result never falls back to the cache.
 
@@ -35,10 +40,12 @@ src/
 │   ├── CanvasBackground.jsx  — full-viewport canvas effects engine
 │   ├── CitySearch.jsx        — search input and submit
 │   ├── ForecastDisplay.jsx   — haunted title, narrative, temperature
+│   ├── LocationButton.jsx    — "Use my location" button and its messages
 │   ├── ShareButton.jsx       — copy-link with confirmation toast
 │   └── WeatherMetrics.jsx    — feels like, humidity, wind, cloud cover
 ├── services/
 │   ├── format.js             — number formatting ("—" for missing values)
+│   ├── geolocation.js        — rounded position on request, typed errors
 │   ├── openMeteo.js          — Open-Meteo clients, typed errors, validation
 │   └── weatherMapper.js      — WMO code → haunted condition
 ├── styles/

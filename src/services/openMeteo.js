@@ -21,6 +21,11 @@ export function cleanQuery(raw) {
 // Used for the URL, the share link and the search box.
 export function placeLabel(place) {
   if (!place || !place.name) return "";
+  // "Your location (1.35, 103.82)": coordinates are already rounded to 2 places.
+  if (place.kind === "location") {
+    if (!Number.isFinite(place.latitude) || !Number.isFinite(place.longitude)) return place.name;
+    return `${place.name} (${place.latitude.toFixed(2)}, ${place.longitude.toFixed(2)})`;
+  }
   const region =
     place.admin1 && place.admin1.toLowerCase() !== place.name.toLowerCase() ? place.admin1 : "";
   const full = [place.name, region, place.country].filter(Boolean).join(", ");

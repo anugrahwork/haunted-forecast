@@ -6,6 +6,7 @@ import CitySearch from './components/CitySearch';
 import ForecastDisplay from './components/ForecastDisplay';
 import WeatherMetrics from './components/WeatherMetrics';
 import ShareButton from './components/ShareButton';
+import LocationButton from './components/LocationButton';
 import {
   searchCity,
   fetchWeather,
@@ -14,9 +15,18 @@ import {
   WEATHER_FIELDS,
   isValidPlace,
   isValidWeather,
+  isLatitude,
+  isLongitude,
   cleanQuery,
   placeLabel,
 } from './services/openMeteo';
+import {
+  findLocation,
+  isLocationPlace,
+  locationPlace,
+  LocationError,
+  LocationErrorType,
+} from './services/geolocation';
 import { mapWeatherCode } from './services/weatherMapper';
 
 // The witch-trials Salem. Plain "Salem" resolves to Salem, Tamil Nadu, India.
@@ -31,6 +41,24 @@ const DEFAULT_PLACE = Object.freeze({
   longitude: -70.89552,
 });
 
+// A clean copy of a stored place, or null if it isn't usable. "Your location"
+// places keep only their rounded coordinates.
+function normalizePlace(place) {
+  if (isLocationPlace(place)) {
+    return isLatitude(place.latitude) && isLongitude(place.longitude)
+      ? locationPlace(place.latitude, place.longitude)
+      : null;
+  }
+  if (!isValidPlace(place)) return null;
+  return {
+    name: place.name,
+    admin1: typeof place.admin1 === 'string' ? place.admin1 : '',
+    country: typeof place.country === 'string' ? place.country : '',
+    latitude: place.latitude,
+    longitude: place.longitude,
+  };
+}
+
 // ?city= from the address bar, cleaned and capped like typed input.
 function readUrlCity() {
   try {
@@ -40,19 +68,79 @@ function readUrlCity() {
   }
 }
 
-// Writes the resolved place into ?city=. 'push' adds a history entry (a new
-// search by the user); 'replace' rewrites the current one (first load, Back,
-// Forward), so history never gains duplicate entries.
-function writeUrlCity(label, mode) {
+// A "Your location" entry in this tab's history. Its rounded coordinates live
+// in history.state, which stays in the browser; they are never in the URL.
+function readHistoryPlace() {
+  try {
+    const place = normalizePlace(window.history.state?.place);
+    return isLocationPlace(place) ? place : null;
+  } catch {
+    return null;
+  }
+}
+
+// Shows the resolved place in the address bar. A city goes into ?city=; a
+// "Your location" forecast uses the plain app address, so no coordinates end
+// up in a link anyone can copy. 'push' adds a history entry (a new search or
+// location by the user); 'replace' rewrites the current one (first load,
+// Back, Forward), so history never gains duplicate entries.
+function writeUrlForPlace(place, label, mode) {
   try {
     const url = new URL(window.location.href);
+    if (isLocationPlace(place)) {
+      const alreadyHere = !url.searchParams.has('city') && readHistoryPlace();
+      url.searchParams.delete('city');
+      const state = { place };
+      if (mode === 'push' && !alreadyHere) window.history.pushState(state, '', url.toString());
+      else window.history.replaceState(state, '', url.toString());
+      return;
+    }
     if (url.searchParams.get('city') === label) return;
     url.searchParams.set('city', label);
-    if (mode === 'push') window.history.pushState({}, '', url.toString());
-    else window.history.replaceState(window.history.state, '', url.toString());
+    if (mode === 'push') window.history.pushState(null, '', url.toString());
+    else window.history.replaceState(null, '', url.toString());
   } catch {
     // history unavailable (sandboxed frame); the app still works
   }
+}
+
+// The place to open on next time: the last city the visitor searched for, or
+// their rounded location if they used the button more recently. It stays on
+// this device and has no expiry; the next choice replaces it. Share links,
+// the Salem default and Back/Forward never change it.
+const PLACE_KEY = 'haunted-forecast:place';
+const PLACE_VERSION = 1;
+
+function savePlace(place) {
+  try {
+    localStorage.setItem(PLACE_KEY, JSON.stringify({ version: PLACE_VERSION, savedAt: Date.now(), place }));
+  } catch {
+    // storage unavailable or full; the app works without it
+  }
+}
+
+// Returns the remembered place or null. Corrupt or unknown entries are deleted.
+function loadPlace() {
+  let raw;
+  try {
+    raw = localStorage.getItem(PLACE_KEY);
+  } catch {
+    return null;
+  }
+  if (!raw) return null;
+  try {
+    const entry = JSON.parse(raw);
+    const place = entry?.version === PLACE_VERSION ? normalizePlace(entry.place) : null;
+    if (place) return place;
+  } catch {
+    // corrupt JSON; deleted below
+  }
+  try {
+    localStorage.removeItem(PLACE_KEY);
+  } catch {
+    // storage unavailable; nothing to delete
+  }
+  return null;
 }
 
 // The last good forecast, kept on this device so the app can still show
@@ -93,7 +181,7 @@ function loadForecast(now = Date.now()) {
 
   try {
     const entry = JSON.parse(raw);
-    const city = entry?.city;
+    const city = normalizePlace(entry?.city);
     const weather = entry?.weather;
     const age = now - entry?.savedAt;
     const valid =
@@ -101,17 +189,11 @@ function loadForecast(now = Date.now()) {
       Number.isFinite(entry.savedAt) &&
       age >= 0 &&
       age <= CACHE_MAX_AGE_MS &&
-      isValidPlace(city) &&
+      city !== null &&
       isValidWeather(weather);
     if (valid) {
       return {
-        city: {
-          name: city.name,
-          admin1: typeof city.admin1 === 'string' ? city.admin1 : '',
-          country: typeof city.country === 'string' ? city.country : '',
-          latitude: city.latitude,
-          longitude: city.longitude,
-        },
+        city,
         weather: Object.fromEntries(WEATHER_FIELDS.map((field) => [field, weather[field]])),
         savedAt: entry.savedAt,
       };
@@ -165,12 +247,15 @@ export default function App() {
   const [cachedAt, setCachedAt] = useState(null);
   const [now, setNow] = useState(() => Date.now());
   const [inputValue, setInputValue] = useState(() => readUrlCity());
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState(null);
 
   // Every search gets a number; only the newest one may update the screen,
   // so a slow earlier search can never overwrite a newer result.
   const requestIdRef = useRef(0);
   const lastRequestRef = useRef(null);
   const inputRef = useRef(null);
+  const locatingRef = useRef(false);
 
   // Text and effects come from the same weather data, so they always agree.
   const mapped = useMemo(
@@ -189,19 +274,25 @@ export default function App() {
     return () => clearInterval(id);
   }, [status]);
 
-  // `knownPlace` skips the geocoder (used only for the default city).
-  const runSearch = useCallback(async (rawQuery, historyMode, knownPlace = null) => {
+  // `knownPlace` skips the geocoder (Salem, a remembered place or "Your
+  // location"). `remember` makes a success the place to open on next time.
+  const runSearch = useCallback(async (rawQuery, { historyMode = 'replace', knownPlace = null, remember = false } = {}) => {
     const query = cleanQuery(rawQuery);
     if (!query) return;
     const requestId = ++requestIdRef.current;
     const isCurrent = () => requestId === requestIdRef.current;
-    lastRequestRef.current = { query, historyMode, knownPlace };
+    lastRequestRef.current = { query, historyMode, knownPlace, remember };
 
+    // A new request replaces any pending "Use my location".
+    locatingRef.current = false;
+    setLocating(false);
+    setLocationError(null);
     setStatus('loading');
     setErrorType(null);
     setCachedAt(null);
     setLastQuery(query);
-    setInputValue(query);
+    // The search box shows cities only; it stays empty for "Your location".
+    setInputValue(isLocationPlace(knownPlace) ? '' : query);
 
     try {
       const geo = knownPlace ?? (await searchCity(query));
@@ -213,10 +304,11 @@ export default function App() {
       setCity(geo);
       setWeather(raw);
       setStatus('success');
-      setInputValue(label);
+      setInputValue(isLocationPlace(geo) ? '' : label);
       saveForecast(geo, raw);
+      if (remember) savePlace(geo);
       // Only a successful search changes the URL.
-      writeUrlCity(label, historyMode);
+      writeUrlForPlace(geo, label, historyMode);
     } catch (err) {
       if (!isCurrent()) return;
       const type = errorTypeOf(err);
@@ -236,20 +328,46 @@ export default function App() {
     }
   }, []);
 
-  // On load, and on every Back/Forward, show the city named in ?city=
-  // (Salem, Massachusetts when there is none).
+  // On load, and on every Back/Forward, decide what to show, in this order:
+  // a ?city= link, a "Your location" history entry, the remembered place,
+  // then Salem, Massachusetts. None of these ever asks for the location.
   useEffect(() => {
-    const showUrlCity = () => {
+    const showFromAddress = () => {
       const urlCity = readUrlCity();
-      if (urlCity) runSearch(urlCity, 'replace');
-      else runSearch(placeLabel(DEFAULT_PLACE), 'replace', DEFAULT_PLACE);
+      if (urlCity) {
+        runSearch(urlCity);
+        return;
+      }
+      const place = readHistoryPlace() ?? loadPlace() ?? DEFAULT_PLACE;
+      runSearch(placeLabel(place), { knownPlace: place });
     };
-    showUrlCity();
-    window.addEventListener('popstate', showUrlCity);
-    return () => window.removeEventListener('popstate', showUrlCity);
+    showFromAddress();
+    window.addEventListener('popstate', showFromAddress);
+    return () => window.removeEventListener('popstate', showFromAddress);
   }, [runSearch]);
 
-  const handleSearch = (query) => runSearch(query, 'push');
+  const handleSearch = (query) => runSearch(query, { historyMode: 'push', remember: true });
+
+  // The only place the browser is asked for the visitor's position.
+  const handleLocate = useCallback(async () => {
+    if (locatingRef.current) return;
+    locatingRef.current = true;
+    const requestId = ++requestIdRef.current;
+    const isCurrent = () => requestId === requestIdRef.current;
+    setLocationError(null);
+    setLocating(true);
+    try {
+      const place = await findLocation();
+      if (!isCurrent()) return;
+      runSearch(placeLabel(place), { historyMode: 'push', knownPlace: place, remember: true });
+    } catch (err) {
+      if (!isCurrent()) return;
+      // The forecast already on screen stays; only a message is added.
+      locatingRef.current = false;
+      setLocating(false);
+      setLocationError(err instanceof LocationError ? err.type : LocationErrorType.UNAVAILABLE);
+    }
+  }, [runSearch]);
 
   const handleRetry = () => {
     const last = lastRequestRef.current;
@@ -257,7 +375,7 @@ export default function App() {
     // The Retry button disappears while loading; keep keyboard focus in a
     // stable place instead of losing it to the page.
     inputRef.current?.focus();
-    runSearch(last.query, last.historyMode, last.knownPlace);
+    runSearch(last.query, { historyMode: last.historyMode, knownPlace: last.knownPlace, remember: last.remember });
   };
 
   const isLoading = status === 'loading';
@@ -265,7 +383,11 @@ export default function App() {
   // One polite message for screen readers. Errors are announced by the
   // role="alert" block instead, so they are not repeated here.
   let announcement = '';
-  if (status === 'loading') {
+  if (locating) {
+    announcement = 'Finding your location...';
+  } else if (locationError) {
+    announcement = '';
+  } else if (status === 'loading') {
     announcement = `Summoning spirits for ${lastQuery}...`;
   } else if (status === 'success' && city && mapped) {
     const temp = Number.isFinite(weather?.temperature)
@@ -309,6 +431,13 @@ export default function App() {
             onSearch={handleSearch}
             loading={isLoading}
             inputRef={inputRef}
+          />
+
+          <LocationButton
+            onLocate={handleLocate}
+            locating={locating}
+            busy={locating || isLoading}
+            error={locationError}
           />
 
           {status === 'cached' && city && (
@@ -369,9 +498,13 @@ export default function App() {
             <div className="mt-8 space-y-6">
               <ForecastDisplay haunted={mapped} place={city} weather={weather} />
               <WeatherMetrics weather={weather} />
-              <div className="flex justify-center pt-2">
-                <ShareButton place={placeLabel(city)} />
-              </div>
+              {/* A link can't carry "Your location" without coordinates, so
+                  there is nothing to share for it. */}
+              {!isLocationPlace(city) && (
+                <div className="flex justify-center pt-2">
+                  <ShareButton place={placeLabel(city)} />
+                </div>
+              )}
             </div>
           )}
         </main>
