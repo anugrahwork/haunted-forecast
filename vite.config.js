@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { defineConfig } from 'vite';
+import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 
 async function listFiles(dir, prefix = '') {
@@ -72,7 +73,7 @@ function stripCspInDev() {
 }
 
 export default defineConfig({
-  plugins: [react(), serviceWorkerPrecache(), stripCspInDev()],
+  plugins: [tailwindcss(), react(), serviceWorkerPrecache(), stripCspInDev()],
   base: '/haunted-forecast/',
   build: {
     // Vite 7 raised its default to Chrome/Edge 107, Firefox 104, Safari 16.

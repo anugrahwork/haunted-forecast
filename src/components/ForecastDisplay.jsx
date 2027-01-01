@@ -9,7 +9,7 @@ export default function ForecastDisplay({ haunted, place, weather }) {
     <div className="w-full max-w-3xl mx-auto rounded-2xl bg-[#161224] border border-white/10 p-6 sm:p-8 shadow-2xl shadow-black/40">
       <div className="space-y-6">
         <div className="space-y-2">
-          <h2 className="font-display text-3xl sm:text-4xl text-[#E0E0E0] break-words">
+          <h2 className="font-display text-3xl sm:text-4xl text-[#E0E0E0] wrap-break-word">
             {haunted.title}
           </h2>
           <p className="text-[#A0A0B0] leading-relaxed">{haunted.narrative}</p>
@@ -19,7 +19,7 @@ export default function ForecastDisplay({ haunted, place, weather }) {
           <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-[#7B2CBF]/20 text-[#00FFCC] border border-[#7B2CBF]/40">
             {haunted.condition}
           </span>
-          <span className="min-w-0 break-words text-sm text-[#A0A0B0]">
+          <span className="min-w-0 wrap-break-word text-sm text-[#A0A0B0]">
             {placeLabel(place)}
           </span>
         </div>
