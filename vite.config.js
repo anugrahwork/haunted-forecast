@@ -58,7 +58,25 @@ function serviceWorkerPrecache() {
   };
 }
 
+// The Content-Security-Policy in index.html protects the built site. The
+// dev server injects CSS through inline <style> tags, which that policy
+// blocks, so the tag is removed while developing only.
+function stripCspInDev() {
+  return {
+    name: 'haunted-forecast-strip-csp-in-dev',
+    apply: 'serve',
+    transformIndexHtml(html) {
+      return html.replace(/\s*<meta\s+http-equiv="Content-Security-Policy"[\s\S]*?\/>/, '');
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react(), serviceWorkerPrecache()],
+  plugins: [react(), serviceWorkerPrecache(), stripCspInDev()],
   base: '/haunted-forecast/',
+  build: {
+    // Vite 7 raised its default to Chrome/Edge 107, Firefox 104, Safari 16.
+    // Keep the browsers the site supported before the upgrade.
+    target: ['es2020', 'edge88', 'firefox78', 'chrome87', 'safari14'],
+  },
 });

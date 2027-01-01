@@ -20,7 +20,16 @@ import {
 import { mapWeatherCode } from './services/weatherMapper';
 
 // The witch-trials Salem. Plain "Salem" resolves to Salem, Tamil Nadu, India.
-const DEFAULT_CITY = 'Salem, Massachusetts, United States';
+// Stored as the place the geocoder returns for "Salem, Massachusetts, United
+// States" (GeoNames 4950065), so a first visit without ?city= needs only the
+// forecast request. Typed searches still go through the geocoder.
+const DEFAULT_PLACE = Object.freeze({
+  name: 'Salem',
+  admin1: 'Massachusetts',
+  country: 'United States',
+  latitude: 42.51977,
+  longitude: -70.89552,
+});
 
 // ?city= from the address bar, cleaned and capped like typed input.
 function readUrlCity() {
@@ -180,12 +189,13 @@ export default function App() {
     return () => clearInterval(id);
   }, [status]);
 
-  const runSearch = useCallback(async (rawQuery, historyMode) => {
+  // `knownPlace` skips the geocoder (used only for the default city).
+  const runSearch = useCallback(async (rawQuery, historyMode, knownPlace = null) => {
     const query = cleanQuery(rawQuery);
     if (!query) return;
     const requestId = ++requestIdRef.current;
     const isCurrent = () => requestId === requestIdRef.current;
-    lastRequestRef.current = { query, historyMode };
+    lastRequestRef.current = { query, historyMode, knownPlace };
 
     setStatus('loading');
     setErrorType(null);
@@ -194,7 +204,7 @@ export default function App() {
     setInputValue(query);
 
     try {
-      const geo = await searchCity(query);
+      const geo = knownPlace ?? (await searchCity(query));
       if (!isCurrent()) return;
       const raw = await fetchWeather(geo.latitude, geo.longitude);
       if (!isCurrent()) return;
@@ -229,7 +239,11 @@ export default function App() {
   // On load, and on every Back/Forward, show the city named in ?city=
   // (Salem, Massachusetts when there is none).
   useEffect(() => {
-    const showUrlCity = () => runSearch(readUrlCity() || DEFAULT_CITY, 'replace');
+    const showUrlCity = () => {
+      const urlCity = readUrlCity();
+      if (urlCity) runSearch(urlCity, 'replace');
+      else runSearch(placeLabel(DEFAULT_PLACE), 'replace', DEFAULT_PLACE);
+    };
     showUrlCity();
     window.addEventListener('popstate', showUrlCity);
     return () => window.removeEventListener('popstate', showUrlCity);
@@ -243,7 +257,7 @@ export default function App() {
     // The Retry button disappears while loading; keep keyboard focus in a
     // stable place instead of losing it to the page.
     inputRef.current?.focus();
-    runSearch(last.query, last.historyMode);
+    runSearch(last.query, last.historyMode, last.knownPlace);
   };
 
   const isLoading = status === 'loading';
