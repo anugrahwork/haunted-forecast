@@ -43,7 +43,7 @@ src/
 │   └── weatherMapper.js      — WMO code → haunted condition
 ├── styles/
 │   ├── fonts.css             — self-hosted Creepster and Inter (Latin subsets)
-│   └── index.css             — Tailwind directives + theme extras
+│   └── index.css             — Tailwind import, theme (@theme) and base styles
 ├── App.jsx                   — state machine, search flow, layout
 └── main.jsx                  — React entry point
 ```

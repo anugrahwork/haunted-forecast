@@ -74,7 +74,7 @@ export default function ShareButton({ place }) {
         ref={buttonRef}
         type="button"
         onClick={handleShare}
-        className="flex items-center gap-2 px-5 py-3 rounded-lg bg-[#7B2CBF] text-[#E0E0E0] font-semibold border border-[#7B2CBF]/60 hover:bg-[#B3001B] hover:border-[#B3001B] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#00FFCC] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D0B14] transition shadow-lg shadow-[#7B2CBF]/30"
+        className="flex items-center gap-2 px-5 py-3 rounded-lg bg-[#7B2CBF] text-[#E0E0E0] font-semibold border border-[#7B2CBF]/60 hover:bg-[#B3001B] hover:border-[#B3001B] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[#00FFCC] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0D0B14] transition shadow-lg shadow-[#7B2CBF]/30"
       >
         <Share size={18} aria-hidden="true" />
         <span>Share Curse</span>

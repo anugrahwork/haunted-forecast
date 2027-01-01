@@ -1,7 +1,48 @@
-/* src/styles/index.css */
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* src/styles/index.css
+   Tailwind CSS 4, configured here instead of tailwind.config.js. Class names
+   are read from index.html and src/ only, as the old config's `content` did. */
+@import 'tailwindcss' source(none);
+@source '../../index.html';
+@source '../**/*.{js,jsx}';
+
+@theme {
+  --color-void: #0d0b14;
+  --color-crypt: #161224;
+  --color-blood: #8b0000;
+  --color-ember: #ff1e27;
+  --color-spectral: #00ffcc;
+  --color-eerie: #7b2cbf;
+  --color-bone: #e0e0e0;
+  --color-tomb: #a0a0b0;
+
+  --font-display: 'Creepster', cursive;
+  --font-body: 'Inter Variable', sans-serif;
+
+  /* The loading ghost's float (class animate-float). */
+  --animate-float: float 2.5s ease-in-out infinite;
+
+  @keyframes float {
+    0%,
+    100% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-12px);
+    }
+  }
+}
+
+/* Keep two Tailwind 3 behaviours that version 4 changed, so nothing looks
+   or feels different: hover styles also apply after a tap on touch screens,
+   and buttons show the pointer cursor. */
+@custom-variant hover (&:hover);
+
+@layer base {
+  button:not(:disabled),
+  [role='button']:not(:disabled) {
+    cursor: pointer;
+  }
+}
 
 body {
   margin: 0;
@@ -35,19 +76,6 @@ body {
 
 ::-webkit-scrollbar-thumb:hover {
   background: #7b2cbf;
-}
-
-@keyframes float {
-  0%, 100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-12px);
-  }
-}
-
-.animate-float {
-  animation: float 2.5s ease-in-out infinite;
 }
 
 /* Respect the OS "reduce motion" setting: no floating ghost, no pulsing text.

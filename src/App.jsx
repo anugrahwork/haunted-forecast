@@ -133,7 +133,7 @@ function formatAge(ms) {
 
 // Focus ring shared by the app's buttons and links.
 const FOCUS_RING =
-  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-spectral focus-visible:ring-offset-2 focus-visible:ring-offset-void';
+  'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-spectral focus-visible:ring-offset-2 focus-visible:ring-offset-void';
 
 // Short reasons used in the cached-data banner.
 const FALLBACK_REASONS = {
@@ -312,7 +312,7 @@ export default function App() {
           />
 
           {status === 'cached' && city && (
-            <div className="mt-6 rounded-lg border border-spectral/30 bg-crypt/80 px-4 py-3 text-center text-sm break-words">
+            <div className="mt-6 rounded-lg border border-spectral/30 bg-crypt/80 px-4 py-3 text-center text-sm wrap-break-word">
               <p className="text-spectral italic">
                 The spirits are quiet — showing cached data from beyond.
               </p>
@@ -343,7 +343,7 @@ export default function App() {
           )}
 
           {status === 'error' && (
-            <div className="mt-12 text-center break-words">
+            <div className="mt-12 text-center wrap-break-word">
               <div role="alert">
                 <div className="mb-4 flex justify-center text-ember" aria-hidden="true">
                   <Skull size={48} />
@@ -383,7 +383,7 @@ export default function App() {
             href="https://open-meteo.com/"
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-block py-1 rounded-sm text-spectral/80 hover:text-spectral underline decoration-dotted ${FOCUS_RING}`}
+            className={`inline-block py-1 rounded-xs text-spectral/80 hover:text-spectral underline decoration-dotted ${FOCUS_RING}`}
           >
             Open-Meteo
           </a>
